@@ -47,6 +47,9 @@ class VideoWaveformPlayer(QMainWindow):
         layout.addWidget(self.toolbar)
         layout.addWidget(self.canvas)
 
+        # Connect waveform click event
+        self.canvas.mpl_connect('button_press_event', self.on_waveform_click)
+
         # Controls
         controls_layout = QVBoxLayout()
         self.play_pause_button = QPushButton("Play")
@@ -140,6 +143,13 @@ class VideoWaveformPlayer(QMainWindow):
                 self.vline.remove()
             self.vline = self.ax.axvline(current_time, color='red', linestyle='--', linewidth=1)
             self.canvas.draw()
+
+    def on_waveform_click(self, event):
+        if event.xdata is not None:
+            time_sec = event.xdata
+            position_ms = int(time_sec * 1000)
+            self.media_player.setPosition(position_ms)
+            self.update_waveform(time_sec)
 
     def set_position(self, position):
         self.media_player.setPosition(position)
