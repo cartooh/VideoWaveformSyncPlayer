@@ -1,5 +1,7 @@
 print("Starting Video and Audio Waveform Player...")
 import sys
+import pygame
+pygame.mixer.init()
 print("Imports completed.")
 from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget, QPushButton, QSlider, QLabel, QFileDialog, QSizePolicy
 from PyQt5.QtCore import QUrl, QTimer
@@ -13,6 +15,7 @@ import scipy.io.wavfile as wav
 import tempfile
 import os
 import cv2
+import pygame
 print("Imports completed.")
 
 class VideoWaveformPlayer(QMainWindow):
@@ -75,6 +78,8 @@ class VideoWaveformPlayer(QMainWindow):
         self.fps = 30
         self.frame_time = 33  # ms per frame
         self.is_playing = False
+        self.audio_channel = None
+        self.audio_sound = None
 
         # Load video
         if len(sys.argv) > 1:
@@ -96,6 +101,7 @@ class VideoWaveformPlayer(QMainWindow):
         self.duration = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.fps * 1000)
         self.seekSlider.setRange(0, self.duration)
         self.timer.setInterval(int(self.frame_time))
+        self.audio_channel = pygame.mixer.Channel(0)
         self.update_waveform(0)
 
     def play_pause(self):
@@ -103,9 +109,13 @@ class VideoWaveformPlayer(QMainWindow):
             self.is_playing = not self.is_playing
             if self.is_playing:
                 self.timer.start()
+                if self.audio_channel:
+                    self.audio_channel.play(self.audio_sound, start=self.current_time)
                 self.playButton.setText("Pause")
             else:
                 self.timer.stop()
+                if self.audio_channel:
+                    self.audio_channel.stop()
                 self.playButton.setText("Play")
 
     def extract_audio(self, video_path):
@@ -115,6 +125,7 @@ class VideoWaveformPlayer(QMainWindow):
         audio.write_audiofile(temp_audio.name, logger=None)
         temp_audio.close()
         self.sample_rate, self.audio_data = wav.read(temp_audio.name)
+        self.audio_sound = pygame.mixer.Sound(temp_audio.name)
         os.unlink(temp_audio.name)
         clip.close()
 
@@ -140,6 +151,9 @@ class VideoWaveformPlayer(QMainWindow):
         self.current_time = position / 1000.0  # Convert to seconds
         self.update_time_label(position)
         self.update_waveform(self.current_time)
+        if self.audio_channel:
+            self.audio_channel.stop()
+            self.audio_channel.play(self.audio_sound, start=self.current_time)
 
     def update_frame(self):
         if self.is_playing and self.cap.isOpened():
@@ -162,6 +176,8 @@ class VideoWaveformPlayer(QMainWindow):
                 # End of video
                 self.is_playing = False
                 self.timer.stop()
+                if self.audio_channel:
+                    self.audio_channel.stop()
                 self.playButton.setText("Play")
 
     def update_time_label(self, ms):
