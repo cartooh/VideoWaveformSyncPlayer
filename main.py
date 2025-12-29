@@ -16,6 +16,7 @@ import tempfile
 import os
 import cv2
 import pygame
+import time
 print("Imports completed.")
 
 class VideoWaveformPlayer(QMainWindow):
@@ -47,6 +48,8 @@ class VideoWaveformPlayer(QMainWindow):
         self.seekSlider.sliderMoved.connect(self.set_position)
         self.timeLabel = QLabel("00:00:00.000")
         self.timeLabel.setFixedHeight(20)  # Fixed minimal height for time label
+        self.fpsLabel = QLabel("FPS: 0.00")
+        self.actualFpsLabel = QLabel("Actual FPS: 0.00")
 
         # Layout
         layout = QVBoxLayout()
@@ -56,6 +59,8 @@ class VideoWaveformPlayer(QMainWindow):
         layout.addWidget(self.playButton)
         layout.addWidget(self.seekSlider)
         layout.addWidget(self.timeLabel)
+        layout.addWidget(self.fpsLabel)
+        layout.addWidget(self.actualFpsLabel)
 
         container = QWidget()
         container.setLayout(layout)
@@ -78,8 +83,9 @@ class VideoWaveformPlayer(QMainWindow):
         self.fps = 30
         self.frame_time = 33  # ms per frame
         self.is_playing = False
-        self.audio_channel = None
-        self.audio_sound = None
+        self.audio_temp_file = None
+        self.frame_count = 0
+        self.start_time = 0
 
         # Load video
         if len(sys.argv) > 1:
@@ -101,7 +107,8 @@ class VideoWaveformPlayer(QMainWindow):
         self.duration = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.fps * 1000)
         self.seekSlider.setRange(0, self.duration)
         self.timer.setInterval(int(self.frame_time))
-        self.audio_channel = pygame.mixer.Channel(0)
+        pygame.mixer.music.load(self.audio_temp_file)
+        self.fpsLabel.setText(f"FPS: {self.fps:.2f}")
         self.update_waveform(0)
 
     def play_pause(self):
@@ -109,13 +116,13 @@ class VideoWaveformPlayer(QMainWindow):
             self.is_playing = not self.is_playing
             if self.is_playing:
                 self.timer.start()
-                if self.audio_channel:
-                    self.audio_channel.play(self.audio_sound, start=self.current_time)
+                pygame.mixer.music.play(start=self.current_time)
+                self.frame_count = 0
+                self.start_time = time.time()
                 self.playButton.setText("Pause")
             else:
                 self.timer.stop()
-                if self.audio_channel:
-                    self.audio_channel.stop()
+                pygame.mixer.music.stop()
                 self.playButton.setText("Play")
 
     def extract_audio(self, video_path):
@@ -125,8 +132,7 @@ class VideoWaveformPlayer(QMainWindow):
         audio.write_audiofile(temp_audio.name, logger=None)
         temp_audio.close()
         self.sample_rate, self.audio_data = wav.read(temp_audio.name)
-        self.audio_sound = pygame.mixer.Sound(temp_audio.name)
-        os.unlink(temp_audio.name)
+        self.audio_temp_file = temp_audio.name
         clip.close()
 
     def update_waveform(self, current_time=0):
@@ -151,9 +157,9 @@ class VideoWaveformPlayer(QMainWindow):
         self.current_time = position / 1000.0  # Convert to seconds
         self.update_time_label(position)
         self.update_waveform(self.current_time)
-        if self.audio_channel:
-            self.audio_channel.stop()
-            self.audio_channel.play(self.audio_sound, start=self.current_time)
+        if self.is_playing:
+            pygame.mixer.music.stop()
+            pygame.mixer.music.play(start=self.current_time)
 
     def update_frame(self):
         if self.is_playing and self.cap.isOpened():
@@ -172,12 +178,17 @@ class VideoWaveformPlayer(QMainWindow):
                 self.seekSlider.setValue(position)
                 self.update_time_label(position)
                 self.update_waveform(self.current_time)
+                # Calculate actual FPS
+                self.frame_count += 1
+                elapsed = time.time() - self.start_time
+                if elapsed > 0.5:  # Update every 0.5 seconds
+                    actual_fps = self.frame_count / elapsed
+                    self.actualFpsLabel.setText(f"Actual FPS: {actual_fps:.2f}")
             else:
                 # End of video
                 self.is_playing = False
                 self.timer.stop()
-                if self.audio_channel:
-                    self.audio_channel.stop()
+                pygame.mixer.music.stop()
                 self.playButton.setText("Play")
 
     def update_time_label(self, ms):
