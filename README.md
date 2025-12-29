@@ -1,4 +1,4 @@
-# Video and Audio Waveform Player
+# VideoWaveformSyncPlayer
 
 This is a Python tool that allows you to play videos with synchronized audio waveform display. It supports millisecond-level seeking and enables time measurement by comparing video content and audio waveform.
 
