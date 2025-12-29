@@ -1,7 +1,8 @@
 print("Starting Video and Audio Waveform Player...")
 import sys
-from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget, QPushButton, QSlider, QLabel, QFileDialog
+from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget, QPushButton, QSlider, QLabel, QFileDialog, QSizePolicy
 from PyQt5.QtCore import QUrl, QTimer, Qt
+from PyQt5.QtGui import QImage, QPixmap
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 import numpy as np
@@ -26,16 +27,23 @@ class VideoWaveformPlayer(QMainWindow):
         self.ax.set_xlabel("Time (s)")
         self.ax.set_ylabel("Amplitude")
 
+        # Video display
+        self.videoLabel = QLabel()
+        self.videoLabel.setAlignment(Qt.AlignCenter)
+        self.videoLabel.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+
         # Controls
         self.playButton = QPushButton("Play")
         self.playButton.clicked.connect(self.play_pause)
         self.seekSlider = QSlider(Qt.Horizontal)
         self.seekSlider.sliderMoved.connect(self.set_position)
         self.timeLabel = QLabel("00:00:00.000")
+        self.timeLabel.setFixedHeight(20)  # Fixed minimal height for time label
 
         # Layout
         layout = QVBoxLayout()
-        layout.addWidget(self.canvas)
+        layout.addWidget(self.videoLabel, 2)  # Give more space to video
+        layout.addWidget(self.canvas, 1)     # Less space to waveform
         layout.addWidget(self.playButton)
         layout.addWidget(self.seekSlider)
         layout.addWidget(self.timeLabel)
@@ -46,17 +54,21 @@ class VideoWaveformPlayer(QMainWindow):
 
         # Timer for updating position
         self.timer = QTimer()
-        self.timer.timeout.connect(self.update_position)
-        self.timer.start(10)  # Update every 10ms for millisecond precision
+        self.timer.timeout.connect(self.update_frame)
+        self.timer.start(10)  # Will be adjusted based on FPS
 
         # Audio data
         self.audio_data = None
         self.sample_rate = None
         self.duration = 0
+        self.current_time = 0  # Current playback time in seconds
 
         # Video data
         self.video_path = None
         self.cap = None
+        self.fps = 30
+        self.frame_time = 33  # ms per frame
+        self.is_playing = False
 
         # Load video
         if len(sys.argv) > 1:
@@ -73,21 +85,22 @@ class VideoWaveformPlayer(QMainWindow):
         self.video_path = fileName
         self.cap = cv2.VideoCapture(fileName)
         self.extract_audio(fileName)
-        self.duration = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.cap.get(cv2.CAP_PROP_FPS) * 1000)
+        self.fps = self.cap.get(cv2.CAP_PROP_FPS)
+        self.frame_time = 1000 / self.fps if self.fps > 0 else 33
+        self.duration = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.fps * 1000)
         self.seekSlider.setRange(0, self.duration)
+        self.timer.setInterval(int(self.frame_time))
         self.update_waveform()
 
     def play_pause(self):
         if self.cap is not None:
-            while self.cap.isOpened():
-                ret, frame = self.cap.read()
-                if not ret:
-                    break
-                cv2.imshow("Video", frame)
-                if cv2.waitKey(25) & 0xFF == ord('q'):
-                    break
-            self.cap.release()
-            cv2.destroyAllWindows()
+            self.is_playing = not self.is_playing
+            if self.is_playing:
+                self.timer.start()
+                self.playButton.setText("Pause")
+            else:
+                self.timer.stop()
+                self.playButton.setText("Play")
 
     def extract_audio(self, video_path):
         clip = VideoFileClip(video_path)
@@ -99,7 +112,7 @@ class VideoWaveformPlayer(QMainWindow):
         os.unlink(temp_audio.name)
         clip.close()
 
-    def update_waveform(self):
+    def update_waveform(self, current_time=0):
         if self.audio_data is not None:
             time = np.linspace(0, len(self.audio_data) / self.sample_rate, num=len(self.audio_data))
             self.ax.clear()
@@ -107,18 +120,50 @@ class VideoWaveformPlayer(QMainWindow):
             self.ax.set_title("Audio Waveform")
             self.ax.set_xlabel("Time (s)")
             self.ax.set_ylabel("Amplitude")
+            # Add vertical line for current playback position
+            self.ax.axvline(current_time, color='red', linestyle='--', linewidth=1)
             self.canvas.draw()
 
     def set_position(self, position):
         if self.cap is not None:
-            self.cap.set(cv2.CAP_PROP_POS_MSEC, position)
+            frame_num = int(position / self.frame_time)
+            self.cap.set(cv2.CAP_PROP_POS_FRAMES, frame_num)
+        self.current_time = position / 1000.0  # Convert to seconds
         self.update_time_label(position)
+        self.update_waveform(self.current_time)
+        # Update video frame
+        if self.cap.isOpened():
+            ret, frame = self.cap.read()
+            if ret:
+                frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                h, w, ch = frame.shape
+                bytesPerLine = ch * w
+                qImg = QImage(frame.data, w, h, bytesPerLine, QImage.Format_RGB888)
+                pixmap = QPixmap.fromImage(qImg)
+                self.videoLabel.setPixmap(pixmap.scaled(self.videoLabel.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
-    def update_position(self):
-        if self.cap is not None:
-            position = int(self.cap.get(cv2.CAP_PROP_POS_MSEC))
-            self.seekSlider.setValue(position)
-            self.update_time_label(position)
+    def update_frame(self):
+        if self.is_playing and self.cap.isOpened():
+            ret, frame = self.cap.read()
+            if ret:
+                # Convert frame to QPixmap and display
+                frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                h, w, ch = frame.shape
+                bytesPerLine = ch * w
+                qImg = QImage(frame.data, w, h, bytesPerLine, QImage.Format_RGB888)
+                pixmap = QPixmap.fromImage(qImg)
+                self.videoLabel.setPixmap(pixmap.scaled(self.videoLabel.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                # Update time
+                self.current_time += self.frame_time / 1000.0
+                position = int(self.current_time * 1000)
+                self.seekSlider.setValue(position)
+                self.update_time_label(position)
+                self.update_waveform(self.current_time)
+            else:
+                # End of video
+                self.is_playing = False
+                self.timer.stop()
+                self.playButton.setText("Play")
 
     def update_time_label(self, ms):
         hours = ms // 3600000
