@@ -1,7 +1,10 @@
 print("Starting Video and Audio Waveform Player...")
 import sys
+print("Imports completed.")
 from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget, QPushButton, QSlider, QLabel, QFileDialog, QSizePolicy
-from PyQt5.QtCore import QUrl, QTimer, Qt
+from PyQt5.QtMultimedia import QMediaPlayer, QMediaContent
+from PyQt5.QtCore import QUrl, QTimer
+from PyQt5.Qt import Qt
 from PyQt5.QtGui import QImage, QPixmap
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas, NavigationToolbar2QT as NavigationToolbar
@@ -73,6 +76,7 @@ class VideoWaveformPlayer(QMainWindow):
         self.fps = 30
         self.frame_time = 33  # ms per frame
         self.is_playing = False
+        self.audio_player = QMediaPlayer()
 
         # Load video
         if len(sys.argv) > 1:
@@ -94,15 +98,19 @@ class VideoWaveformPlayer(QMainWindow):
         self.duration = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.fps * 1000)
         self.seekSlider.setRange(0, self.duration)
         self.timer.setInterval(int(self.frame_time))
-        self.update_waveform()
+        self.audio_player.setMedia(QMediaContent(QUrl.fromLocalFile(fileName)))
+        self.audio_player.setVideoOutput(None)  # Play audio only
+        self.update_waveform(0)
 
     def play_pause(self):
         if self.cap is not None:
             self.is_playing = not self.is_playing
             if self.is_playing:
+                self.audio_player.play()
                 self.timer.start()
                 self.playButton.setText("Pause")
             else:
+                self.audio_player.pause()
                 self.timer.stop()
                 self.playButton.setText("Play")
 
@@ -138,6 +146,7 @@ class VideoWaveformPlayer(QMainWindow):
         self.current_time = position / 1000.0  # Convert to seconds
         self.update_time_label(position)
         self.update_waveform(self.current_time)
+        self.audio_player.setPosition(position)
         # Update video frame
         if self.cap.isOpened():
             ret, frame = self.cap.read()
@@ -170,6 +179,7 @@ class VideoWaveformPlayer(QMainWindow):
                 # End of video
                 self.is_playing = False
                 self.timer.stop()
+                self.audio_player.stop()
                 self.playButton.setText("Play")
 
     def update_time_label(self, ms):
