@@ -1,56 +1,63 @@
 # VideoWaveformSyncPlayer
 
-This is a Python tool that allows you to play videos with synchronized audio waveform display. It supports millisecond-level seeking and enables time measurement by comparing video content and audio waveform.
+このPythonツールは、動画を再生しながら音声波形を同期表示できます。動画と音声波形を比較しながら、ミリ秒単位でのシークや時間計測が可能です。
 
-## Features
+## 機能
 
-- Video playback with PyQt5
-- Synchronized audio waveform display using matplotlib
-- Millisecond precision seeking
-- Time display in HH:MM:SS.mmm format
+- PyQt5による動画再生（QMediaPlayer/QVideoWidget、MP4/AVI/MOV等対応）
+- matplotlibによる音声波形の同期表示
+- ミリ秒単位のシーク
+- HH:MM:SS.mmm形式の時間表示
+- 波形クリックでシーク
+- Ctrl+ホイールで波形の横方向拡大縮小、ホイール/スクロールバーで左右移動
+- Pause中にAキー（1フレーム戻し）、Dキー（1フレーム送り）
+- 下部ラベルに「Video FPS」「Actual FPS」「Time（秒・小数第3位まで）」「Pos（ms）」をリアルタイム表示
 
-## Main Features
+## 必要条件
 
-- Video playback with PyQt5 QMediaPlayer and QVideoWidget (MP4, AVI, MOV, etc.)
-- Synchronized audio waveform display (matplotlib)
-- Millisecond-precision seeking and time display (to 3 decimal places)
-- Seek by clicking on the waveform
-- Zoom (Ctrl+ホイール) and pan (ホイール/スクロールバー) the waveform horizontally
-- Pause and frame-by-frame seek (A: previous, D: next)
-- Real-time display of video FPS, actual FPS, current time (s), and seek position (ms)
-
-## Requirements
-
-Install the required packages using:
+必要なパッケージは以下でインストールできます：
 
 ```
 pip install -r requirements.txt
 ```
 
-**Note:** On Windows, PyQt5's QMediaPlayer requires codec packs to play video files like MP4. If videos fail to load, install a codec pack such as [K-Lite Codec Pack](https://www.codecguide.com/download_kl.htm) (Full version recommended).
+**注意:** WindowsでPyQt5のQMediaPlayerを使ってMP4等を再生する場合、コーデックパックが必要です。動画が再生できない場合は[K-Lite Codec Pack](https://www.codecguide.com/download_kl.htm)（Full推奨）をインストールしてください。
 
-For example, using winget:
+winget例：
 ```
 winget install -e --id CodecGuide.K-LiteCodecPack.Full
 ```
 
-## How to Use
+## 使い方
 
-1. Launch with `python main.py` or specify a video file as an argument.
-2. The main window shows the video at the top and the audio waveform below.
-3. Controls:
-   - Play/Pause button: Toggle playback
-   - Slider: Seek to any position (ms precision)
-   - Waveform: Click to seek, Ctrl+ホイールで拡大縮小、ホイール/スクロールバーで左右移動
-   - Pause中: Aキーで1フレーム戻し、Dキーで1フレーム送り
-4. 下部ラベルに「Video FPS」「Actual FPS」「Time（秒・小数第3位まで）」「Pos（ms）」が表示されます
+メインスクリプトを実行：
 
-## Notes
-- WindowsでMP4等を再生する場合はK-Lite Codec Pack等のコーデックが必要です
-- 動画の表示サイズはウィンドウサイズに応じて自動調整されます
-- 波形の高さは大きめに設定されています
+```
+python main.py
+```
 
-## Dependencies (2025/12現在)
+またはコマンドライン引数で動画ファイルを指定：
+
+```
+python main.py path/to/video.mp4
+```
+
+ファイル未指定時はダイアログで選択できます。
+
+- 動画が上部、音声波形が下部に表示されます。
+- スライダーでミリ秒単位のシークが可能です。
+- 下部ラベルに現在位置やFPS等が表示されます。
+
+## 主な操作
+
+- Play/Pauseボタンで再生・一時停止
+- スライダーで任意位置にシーク
+- 波形クリックでその位置にシーク
+- Ctrl+ホイールで波形の拡大縮小、ホイール/スクロールバーで左右移動
+- Pause中はAキーで1フレーム戻し、Dキーで1フレーム送り
+- 下部ラベルでVideo FPS, Actual FPS, Time（秒・小数第3位まで）, Pos（ms）をリアルタイム表示
+
+## 依存モジュール
 
 - PyQt5 (>=5.15.11)
 - opencv-python (>=4.11.0.86)
@@ -60,5 +67,6 @@ winget install -e --id CodecGuide.K-LiteCodecPack.Full
 - moviepy (>=2.2.1)
 - pydub (>=0.25.1)
 - pygame (>=2.6.1)
+- pyqt5-qt5==5.15.2
 
-requirements.txt または pyproject.toml の内容を参照してください。
+requirements.txt または pyproject.toml を参照してください。
