@@ -20,7 +20,7 @@ class VideoWaveformPlayer(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Video and Audio Waveform Player")
-        self.setGeometry(100, 100, 1200, 800)
+        self.setGeometry(100, 100, 1200, 1000)
 
         # Central widget
         central_widget = QWidget()
@@ -37,12 +37,10 @@ class VideoWaveformPlayer(QMainWindow):
         self.media_player.setVideoOutput(self.video_widget)
 
         # Waveform canvas
-        self.figure = plt.Figure()
+        self.figure = plt.Figure()  # Default size
         self.canvas = FigureCanvas(self.figure)
+        self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.ax = self.figure.add_subplot(111)
-        self.ax.set_title("Audio Waveform")
-        self.ax.set_xlabel("Time (s)")
-        self.ax.set_ylabel("Amplitude")
         layout.addWidget(self.canvas)
 
         # Scrollbar for waveform
@@ -147,9 +145,6 @@ class VideoWaveformPlayer(QMainWindow):
                 time_axis = np.linspace(0, len(self.audio_data) / self.sample_rate, num=len(self.audio_data))
                 self.ax.clear()
                 self.ax.plot(time_axis, self.audio_data)
-                self.ax.set_title("Audio Waveform")
-                self.ax.set_xlabel("Time (s)")
-                self.ax.set_ylabel("Amplitude")
                 self.waveform_plotted = True
             self.ax.set_xlim(max(0, self.view_center - self.view_width/2), min(self.total_time, self.view_center + self.view_width/2))
             if hasattr(self, 'vline'):
