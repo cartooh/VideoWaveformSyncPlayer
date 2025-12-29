@@ -62,7 +62,7 @@ class VideoWaveformPlayer(QMainWindow):
         self.position_slider.sliderMoved.connect(self.set_position)
         controls_layout.addWidget(self.position_slider)
 
-        self.fps_label = QLabel("Video FPS: N/A | Actual FPS: N/A")
+        self.fps_label = QLabel("Video FPS: N/A | Actual FPS: N/A | Time: 0.000 s | Pos: 0 ms")
         controls_layout.addWidget(self.fps_label)
 
         layout.addLayout(controls_layout)
@@ -96,11 +96,29 @@ class VideoWaveformPlayer(QMainWindow):
         else:
             self.load_video()
 
+    def keyPressEvent(self, event):
+        if self.media_player.state() == QMediaPlayer.PausedState and self.video_fps:
+            frame_time_ms = int(1000 / self.video_fps)
+            if event.key() == Qt.Key_D:
+                # Next frame
+                current_pos = self.media_player.position()
+                new_pos = min(current_pos + frame_time_ms, self.media_player.duration())
+                self.media_player.setPosition(new_pos)
+            elif event.key() == Qt.Key_A:
+                # Previous frame
+                current_pos = self.media_player.position()
+                new_pos = max(0, current_pos - frame_time_ms)
+                self.media_player.setPosition(new_pos)
+        else:
+            super().keyPressEvent(event)
+
     def handle_error(self, error):
         print("MediaPlayer error:", error)
 
     def on_media_status(self, status):
         print("Media status:", status)
+        if status == QMediaPlayer.BufferedMedia:
+            self.on_meta_data_changed()
 
     def load_video(self):
         fileName, _ = QFileDialog.getOpenFileName(self, "Open Video File", "", "Video Files (*.mp4 *.avi *.mov)")
@@ -196,15 +214,25 @@ class VideoWaveformPlayer(QMainWindow):
     def update_position(self, position):
         self.position_slider.setValue(position)
         self.update_waveform(position / 1000.0)
+        # Update time in label
+        time_sec = position / 1000.0
+        current_fps = getattr(self, 'video_fps', None)
+        actual_fps = getattr(self, 'actual_fps', 'N/A')
+        self.fps_label.setText(f"Video FPS: {current_fps or 'N/A'} | Actual FPS: {actual_fps} | Time: {time_sec:.3f} s | Pos: {position} ms")
 
     def update_duration(self, duration):
         self.position_slider.setRange(0, duration)
 
     def on_meta_data_changed(self):
         available_keys = self.media_player.availableMetaData()
+        print("Available meta data keys:", available_keys)
         if "VideoFrameRate" in available_keys:
             self.video_fps = self.media_player.metaData("VideoFrameRate")
-            self.fps_label.setText(f"Video FPS: {self.video_fps} | Actual FPS: N/A")
+            print("Video FPS:", self.video_fps)
+            # Update label
+            position = self.media_player.position()
+            time_sec = position / 1000.0
+            self.fps_label.setText(f"Video FPS: {self.video_fps} | Actual FPS: N/A | Time: {time_sec:.3f} s | Pos: {position} ms")
 
     def update_waveform_and_fps(self):
         # This is called periodically, but waveform is updated via positionChanged
@@ -215,9 +243,15 @@ class VideoWaveformPlayer(QMainWindow):
             elapsed = current_time - self.last_time
             if elapsed >= 1.0:
                 actual_fps = self.frame_count / elapsed
-                self.fps_label.setText(f"Video FPS: {self.video_fps or 'N/A'} | Actual FPS: {actual_fps:.2f}")
+                self.actual_fps = f"{actual_fps:.2f}"
                 self.frame_count = 0
                 self.last_time = current_time
+        # Update label with current time
+        position = self.media_player.position()
+        time_sec = position / 1000.0
+        current_fps = getattr(self, 'video_fps', None)
+        actual_fps = getattr(self, 'actual_fps', 'N/A')
+        self.fps_label.setText(f"Video FPS: {current_fps or 'N/A'} | Actual FPS: {actual_fps} | Time: {time_sec:.3f} s | Pos: {position} ms")
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
