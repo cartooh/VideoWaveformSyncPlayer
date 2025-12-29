@@ -17,6 +17,13 @@ Install the required packages using:
 pip install -r requirements.txt
 ```
 
+**Note:** On Windows, PyQt5's QMediaPlayer requires codec packs to play video files like MP4. If videos fail to load, install a codec pack such as [K-Lite Codec Pack](https://www.codecguide.com/download_kl.htm) (Full version recommended).
+
+For example, using winget:
+```
+winget install -e --id CodecGuide.K-LiteCodecPack.Full
+```
+
 ## Usage
 
 Run the main script:
