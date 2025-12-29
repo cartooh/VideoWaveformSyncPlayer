@@ -4,7 +4,7 @@ from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget, QPu
 from PyQt5.QtCore import QUrl, QTimer, Qt
 from PyQt5.QtGui import QImage, QPixmap
 import matplotlib.pyplot as plt
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas, NavigationToolbar2QT as NavigationToolbar
 import numpy as np
 from moviepy import VideoFileClip
 import scipy.io.wavfile as wav
@@ -27,6 +27,9 @@ class VideoWaveformPlayer(QMainWindow):
         self.ax.set_xlabel("Time (s)")
         self.ax.set_ylabel("Amplitude")
 
+        # Navigation toolbar for zooming and panning
+        self.toolbar = NavigationToolbar(self.canvas, self)
+
         # Video display
         self.videoLabel = QLabel()
         self.videoLabel.setAlignment(Qt.AlignCenter)
@@ -44,6 +47,7 @@ class VideoWaveformPlayer(QMainWindow):
         layout = QVBoxLayout()
         layout.addWidget(self.videoLabel, 2)  # Give more space to video
         layout.addWidget(self.canvas, 1)     # Less space to waveform
+        layout.addWidget(self.toolbar)       # Add navigation toolbar
         layout.addWidget(self.playButton)
         layout.addWidget(self.seekSlider)
         layout.addWidget(self.timeLabel)
@@ -114,14 +118,17 @@ class VideoWaveformPlayer(QMainWindow):
 
     def update_waveform(self, current_time=0):
         if self.audio_data is not None:
-            time = np.linspace(0, len(self.audio_data) / self.sample_rate, num=len(self.audio_data))
-            self.ax.clear()
-            self.ax.plot(time, self.audio_data)
-            self.ax.set_title("Audio Waveform")
-            self.ax.set_xlabel("Time (s)")
-            self.ax.set_ylabel("Amplitude")
-            # Add vertical line for current playback position
-            self.ax.axvline(current_time, color='red', linestyle='--', linewidth=1)
+            if not hasattr(self, 'waveform_plotted'):
+                time = np.linspace(0, len(self.audio_data) / self.sample_rate, num=len(self.audio_data))
+                self.ax.clear()
+                self.ax.plot(time, self.audio_data)
+                self.ax.set_title("Audio Waveform")
+                self.ax.set_xlabel("Time (s)")
+                self.ax.set_ylabel("Amplitude")
+                self.waveform_plotted = True
+            if hasattr(self, 'vline'):
+                self.vline.remove()
+            self.vline = self.ax.axvline(current_time, color='red', linestyle='--', linewidth=1)
             self.canvas.draw()
 
     def set_position(self, position):
