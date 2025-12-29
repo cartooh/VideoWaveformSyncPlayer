@@ -1,6 +1,6 @@
 print("Starting Video and Audio Waveform Player...")
 import sys
-from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget, QPushButton, QSlider, QLabel, QFileDialog, QSizePolicy
+from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget, QPushButton, QSlider, QLabel, QFileDialog, QSizePolicy, QScrollBar
 from PyQt5.QtMultimedia import QMediaPlayer, QMediaContent
 from PyQt5.QtMultimediaWidgets import QVideoWidget
 from PyQt5.QtCore import QUrl, QTimer
@@ -43,12 +43,16 @@ class VideoWaveformPlayer(QMainWindow):
         self.ax.set_title("Audio Waveform")
         self.ax.set_xlabel("Time (s)")
         self.ax.set_ylabel("Amplitude")
-        self.toolbar = NavigationToolbar(self.canvas, self)
-        layout.addWidget(self.toolbar)
         layout.addWidget(self.canvas)
 
-        # Connect waveform click event
+        # Scrollbar for waveform
+        self.scrollbar = QScrollBar(Qt.Horizontal)
+        self.scrollbar.valueChanged.connect(self.on_scrollbar_changed)
+        layout.addWidget(self.scrollbar)
+
+        # Connect waveform events
         self.canvas.mpl_connect('button_press_event', self.on_waveform_click)
+        self.canvas.mpl_connect('scroll_event', self.on_scroll)
 
         # Controls
         controls_layout = QVBoxLayout()
@@ -77,6 +81,9 @@ class VideoWaveformPlayer(QMainWindow):
         self.video_fps = None
         self.last_time = time.time()
         self.frame_count = 0
+        self.total_time = 0
+        self.view_center = 0
+        self.view_width = 0
 
         # Connect media player signals
         self.media_player.positionChanged.connect(self.update_position)
@@ -109,6 +116,11 @@ class VideoWaveformPlayer(QMainWindow):
         print("QUrl:", url)
         self.media_player.setMedia(QMediaContent(url))
         self.extract_audio(fileName)
+        self.total_time = len(self.audio_data) / self.sample_rate if self.audio_data is not None else 0
+        self.view_center = self.total_time / 2
+        self.view_width = self.total_time
+        self.scrollbar.setRange(0, int(self.total_time * 1000))
+        self.scrollbar.setValue(int(self.view_center * 1000))
         self.update_waveform(0)
 
     def play_pause(self):
@@ -139,6 +151,7 @@ class VideoWaveformPlayer(QMainWindow):
                 self.ax.set_xlabel("Time (s)")
                 self.ax.set_ylabel("Amplitude")
                 self.waveform_plotted = True
+            self.ax.set_xlim(max(0, self.view_center - self.view_width/2), min(self.total_time, self.view_center + self.view_width/2))
             if hasattr(self, 'vline'):
                 self.vline.remove()
             self.vline = self.ax.axvline(current_time, color='red', linestyle='--', linewidth=1)
@@ -150,6 +163,36 @@ class VideoWaveformPlayer(QMainWindow):
             position_ms = int(time_sec * 1000)
             self.media_player.setPosition(position_ms)
             self.update_waveform(time_sec)
+
+    def on_scroll(self, event):
+        if self.total_time > 0:
+            if 'ctrl' in event.modifiers:
+                # Ctrl + wheel: zoom
+                if event.button == 'up':
+                    self.view_width *= 0.9
+                elif event.button == 'down':
+                    self.view_width *= 1.1
+                self.view_width = max(0.1, min(self.total_time, self.view_width))
+            else:
+                # wheel: pan
+                pan_amount = self.view_width * 0.1
+                if event.button == 'up':
+                    self.view_center -= pan_amount
+                elif event.button == 'down':
+                    self.view_center += pan_amount
+                self.view_center = max(self.view_width/2, min(self.total_time - self.view_width/2, self.view_center))
+            self.update_xlim()
+
+    def on_scrollbar_changed(self, value):
+        self.view_center = value / 1000.0
+        self.update_xlim()
+
+    def update_xlim(self):
+        self.ax.set_xlim(max(0, self.view_center - self.view_width/2), min(self.total_time, self.view_center + self.view_width/2))
+        self.canvas.draw()
+        self.scrollbar.blockSignals(True)
+        self.scrollbar.setValue(int(self.view_center * 1000))
+        self.scrollbar.blockSignals(False)
 
     def set_position(self, position):
         self.media_player.setPosition(position)
